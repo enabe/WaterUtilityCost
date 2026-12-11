@@ -274,10 +274,23 @@ namespace WaterUtilityCost.Forms
 
         private async void BtnAdd_Click(object? sender, EventArgs e)
         {
+            int? selectedId = null;
+            int? currentScrollIndex = null;
+            if (_dgvElectricBillings.SelectedRows.Count > 0 &&
+                _dgvElectricBillings.SelectedRows[0].Cells["Id"].Value is int id)
+            {
+                selectedId = id;
+            }
+
+            if (_dgvElectricBillings.Rows.Count > 0)
+            {
+                currentScrollIndex = _dgvElectricBillings.FirstDisplayedScrollingRowIndex;
+            }
+
             var form = new ElectricBillingForm();
             if (form.ShowDialog() == DialogResult.OK)
             {
-                await LoadElectricBillingsAsync();
+                await LoadElectricBillingsAsync(selectedId, currentScrollIndex);
             }
         }
 
@@ -291,13 +304,14 @@ namespace WaterUtilityCost.Forms
 
             var selectedRow = _dgvElectricBillings.SelectedRows[0];
             var electricBillingId = (int)selectedRow.Cells["Id"].Value;
+            var currentScrollIndex = _dgvElectricBillings.FirstDisplayedScrollingRowIndex;
             var electricBilling = await ElectricBillingDataAccess.GetElectricBillingByIdAsync(electricBillingId);
             if (electricBilling != null)
             {
                 var form = new ElectricBillingForm(electricBilling, true);
                 if (form.ShowDialog() == DialogResult.OK)
                 {
-                    await LoadElectricBillingsAsync();
+                    await LoadElectricBillingsAsync(electricBillingId, currentScrollIndex);
                 }
             }
         }

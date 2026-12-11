@@ -294,10 +294,23 @@ namespace WaterUtilityCost.Forms
 
         private async void BtnAdd_Click(object? sender, EventArgs e)
         {
+            int? selectedId = null;
+            int? currentScrollIndex = null;
+            if (_dgvWaterBillings.SelectedRows.Count > 0 &&
+                _dgvWaterBillings.SelectedRows[0].Cells["Id"].Value is int id)
+            {
+                selectedId = id;
+            }
+
+            if (_dgvWaterBillings.Rows.Count > 0)
+            {
+                currentScrollIndex = _dgvWaterBillings.FirstDisplayedScrollingRowIndex;
+            }
+
             var form = new WaterBillingForm();
             if (form.ShowDialog() == DialogResult.OK)
             {
-                await LoadWaterBillingsAsync();
+                await LoadWaterBillingsAsync(selectedId, currentScrollIndex);
             }
         }
 
@@ -311,13 +324,14 @@ namespace WaterUtilityCost.Forms
 
             var selectedRow = _dgvWaterBillings.SelectedRows[0];
             var waterBillingId = (int)selectedRow.Cells["Id"].Value;
+            var currentScrollIndex = _dgvWaterBillings.FirstDisplayedScrollingRowIndex;
             var waterBilling = await WaterBillingDataAccess.GetWaterBillingByIdAsync(waterBillingId);
             if (waterBilling != null)
             {
                 var form = new WaterBillingForm(waterBilling, true);
                 if (form.ShowDialog() == DialogResult.OK)
                 {
-                    await LoadWaterBillingsAsync();
+                    await LoadWaterBillingsAsync(waterBillingId, currentScrollIndex);
                 }
             }
         }

@@ -293,10 +293,23 @@ namespace WaterUtilityCost.Forms
 
         private async void BtnAdd_Click(object? sender, EventArgs e)
         {
+            int? selectedId = null;
+            int? currentScrollIndex = null;
+            if (_dgvGasBillings.SelectedRows.Count > 0 &&
+                _dgvGasBillings.SelectedRows[0].Cells["Id"].Value is int id)
+            {
+                selectedId = id;
+            }
+
+            if (_dgvGasBillings.Rows.Count > 0)
+            {
+                currentScrollIndex = _dgvGasBillings.FirstDisplayedScrollingRowIndex;
+            }
+
             var form = new GasBillingForm();
             if (form.ShowDialog() == DialogResult.OK)
             {
-                await LoadGasBillingsAsync();
+                await LoadGasBillingsAsync(selectedId, currentScrollIndex);
             }
         }
 
@@ -310,13 +323,14 @@ namespace WaterUtilityCost.Forms
 
             var selectedRow = _dgvGasBillings.SelectedRows[0];
             var gasBillingId = (int)selectedRow.Cells["Id"].Value;
+            var currentScrollIndex = _dgvGasBillings.FirstDisplayedScrollingRowIndex;
             var gasBilling = await GasBillingDataAccess.GetGasBillingByIdAsync(gasBillingId);
             if (gasBilling != null)
             {
                 var form = new GasBillingForm(gasBilling, true);
                 if (form.ShowDialog() == DialogResult.OK)
                 {
-                    await LoadGasBillingsAsync();
+                    await LoadGasBillingsAsync(gasBillingId, currentScrollIndex);
                 }
             }
         }
