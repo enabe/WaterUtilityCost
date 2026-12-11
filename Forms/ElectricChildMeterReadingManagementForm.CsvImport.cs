@@ -120,10 +120,16 @@ namespace WaterUtilityCost.Forms
             var parsedRows = new List<CsvReadingWorkRow>();
             using (var reader = CreateCsvStreamReader(filePath))
             {
-                // 1行目はタイトル行として内容を検証せず読み飛ばす。2行目以降がデータ（A:ビルID B:建物名 C:部屋名 D:検針日 E:メーター値）。
-                _ = await reader.ReadLineAsync();
+                // 1〜3行目はタイトル・見出しとして内容を検証せず読み飛ばす。4行目以降がデータ（A:ビルID B:建物名 C:部屋名 D:検針日 E:メーター値）。
+                for (var i = 0; i < 3; i++)
+                {
+                    if (await reader.ReadLineAsync() == null)
+                    {
+                        break;
+                    }
+                }
 
-                var lineNumber = 1;
+                var lineNumber = 3;
                 while (true)
                 {
                     var line = await reader.ReadLineAsync();
@@ -160,10 +166,10 @@ namespace WaterUtilityCost.Forms
                         continue;
                     }
 
-                    if (!TryParseReadingDateMmDdYyyy(dateText, out var readingDate))
+                    if (!TryParseReadingDateYyyyMmDd(dateText, out var readingDate))
                     {
                         errors.Add(
-                            $"{lineNumber}行目 建物名「{buildingNameText}」部屋名「{roomNameRaw}」: 検針日の形式が不正です（MM/dd/yyyy 想定）: {dateText}");
+                            $"{lineNumber}行目 建物名「{buildingNameText}」部屋名「{roomNameRaw}」: 検針日の形式が不正です（yyyy/MM/dd 想定）: {dateText}");
                         continue;
                     }
 
@@ -591,11 +597,11 @@ namespace WaterUtilityCost.Forms
             return electricIds[0];
         }
 
-        private static bool TryParseReadingDateMmDdYyyy(string text, out DateTime dt)
+        private static bool TryParseReadingDateYyyyMmDd(string text, out DateTime dt)
         {
             return DateTime.TryParseExact(
                 text.Trim(),
-                new[] { "MM/dd/yyyy", "M/d/yyyy", "MM/d/yyyy", "M/dd/yyyy" },
+                new[] { "yyyy/MM/dd", "yyyy/M/d", "yyyy/MM/d", "yyyy/M/dd" },
                 CultureInfo.InvariantCulture,
                 DateTimeStyles.None,
                 out dt);

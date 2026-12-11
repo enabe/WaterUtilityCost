@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<title>子メーターのCSVファイル読み込み</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm 18mm 15mm; }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Yu Gothic", "YuGothic", "Meiryo", sans-serif;
+    font-size: 10.5pt;
+    line-height: 1.6;
+    color: #1c1c1c;
+    margin: 0;
+  }
+  h1 {
+    font-size: 18pt;
+    font-weight: 700;
+    margin: 0 0 6px;
+    letter-spacing: 0.02em;
+    border-bottom: 2.5px solid #1f4e79;
+    padding-bottom: 8px;
+  }
+  .meta {
+    color: #555;
+    font-size: 9pt;
+    margin: 0 0 16px;
+  }
+  h2 {
+    font-size: 13pt;
+    color: #1f4e79;
+    margin: 18px 0 8px;
+    padding: 2px 0 2px 8px;
+    border-left: 4px solid #1f4e79;
+    page-break-after: avoid;
+  }
+  p { margin: 0 0 8px; }
+  ul, ol { margin: 4px 0 10px; padding-left: 1.4em; }
+  li { margin: 2px 0; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 6px 0 12px;
+    font-size: 9.5pt;
+    page-break-inside: avoid;
+  }
+  th, td {
+    border: 1px solid #c5cdd6;
+    padding: 5px 8px;
+    vertical-align: top;
+    text-align: left;
+  }
+  th {
+    background: #1f4e79;
+    color: #fff;
+    font-weight: 600;
+  }
+  tr:nth-child(even) td { background: #f4f7fb; }
+  code, .mono {
+    font-family: Consolas, "Yu Gothic", monospace;
+    font-size: 9pt;
+    background: #f0f3f6;
+    padding: 0 3px;
+  }
+  .note {
+    background: #f7f4ea;
+    border: 1px solid #e2d7b8;
+    padding: 8px 10px;
+    margin: 8px 0 12px;
+    page-break-inside: avoid;
+  }
+  .note strong { color: #6b5420; }
+  h3 {
+    font-size: 11pt;
+    margin: 12px 0 4px;
+    page-break-after: avoid;
+  }
+</style>
+</head>
+<body>
+
+<h1>子メーターのCSVファイル読み込み</h1>
+<p class="meta">水道光熱費アプリ　／　対象: 子メーター検針データのCSV取込　／　2026年12月8日</p>
+
+<p>子メーターのCSV読み込みは、水道・ガス・電気の各検針データ管理画面から、検針値を <span class="mono">ChildMeterReadings</span> に取り込む処理です。水道とガスは既存値を置き換え、電気は既存値に加算します。</p>
+
+<h2>入口</h2>
+<table>
+  <thead>
+    <tr><th>画面</th><th>ボタン</th><th>実装</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>水道子メーター検針データ管理</td>
+      <td>水道CSV読込</td>
+      <td>WaterChildMeterReadingManagementForm.CsvImport.cs</td>
+    </tr>
+    <tr>
+      <td>ガス子メーター検針データ管理</td>
+      <td>ガスCSV読込</td>
+      <td>GasChildMeterReadingManagementForm.CsvImport.cs</td>
+    </tr>
+    <tr>
+      <td>電気子メーター検針データ管理</td>
+      <td>電気電灯CSV読込／低電圧CSV読込</td>
+      <td>ElectricChildMeterReadingManagementForm.CsvImport.cs</td>
+    </tr>
+  </tbody>
+</table>
+<p>電気だけファイルが2系統あり、電灯と低電圧で部屋名の読み替えが分かれています。</p>
+
+<h2>CSVの形</h2>
+<p>1〜3行目はタイトル・見出しとして読み飛ばします。4行目以降がデータです。</p>
+<table>
+  <thead>
+    <tr><th>列</th><th>内容</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>A</td><td>ビルID</td></tr>
+    <tr><td>B</td><td>建物名</td></tr>
+    <tr><td>C</td><td>部屋名</td></tr>
+    <tr><td>D</td><td>検針日（yyyy/MM/dd、yyyy/M/d など）</td></tr>
+    <tr><td>E</td><td>メーター値（0以上の数値）</td></tr>
+  </tbody>
+</table>
+<p>区切りはカンマ（ダブルクォート対応）です。タブの方が多い行はタブ区切りとして読みます。文字コードは、UTF-8 BOM があれば UTF-8、なければ厳密な UTF-8 として読めるかを見て、読めなければ Shift_JIS（CP932）です。Excel の「CSV（カンマ区切り）」を想定しています。</p>
+<p>部屋名が空の行はエラーにせずスキップします。列不足、日付不正、メーター値不正の行はエラーに積んで、その行だけ飛ばします。</p>
+
+<h2>取り込みの流れ</h2>
+<ol>
+  <li>ビルを特定する。A列のビルコード、次に数値の内部ID、最後にB列の建物名の順です。</li>
+  <li>建物ごとの部屋名のゆれを、フロアマスタ（Floors.FloorName）に合わせて置換する。</li>
+  <li>同じビル・同じ部屋（空白を除いて小文字化）・同じ検針年月の行は、メーター値を合算し、検針日は一番新しい日付にする。</li>
+  <li>部屋名でフロアを引き、そのフロアに紐づく子メーターのうち、種別（水道／ガス／電気）が一致するものを選ぶ。複数あるときは ID が小さい方です。</li>
+  <li>成功した分を1トランザクションで登録する。途中で例外が出ると全体をロールバックします。</li>
+</ol>
+<p>件数はCSVの行数ではなく、合算後の「ビル × 部屋 × 年月」の件数です。行単位のエラーがあっても、成功した分は登録されます。エラーは先頭50件を警告ダイアログに出します。</p>
+
+<h2>登録の違い</h2>
+<p>水道とガスは既存行の置き換えです。同じフロア・子メーター・年月の既存行を削除し、CSVの値で入れ直します。同じCSVを再読込しても値が二重にはなりません。</p>
+<p>電気は既存値への加算です。既存のメーター値に、今回のCSVの値を足します。電灯CSVと低電圧CSVを別々に読むと、同じ部屋・同じ月の値は足し合わされます。同じファイルを二度読むと、その分も加算されます。</p>
+<table>
+  <thead>
+    <tr><th>種別</th><th>登録メソッド</th><th>既存データがあるとき</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>水道</td>
+      <td>UpsertReplaceWaterChildMeterReadingValueAsync</td>
+      <td>同じフロア・子メーター・年月を削除して、CSVの値で登録し直す</td>
+    </tr>
+    <tr>
+      <td>ガス</td>
+      <td>UpsertReplaceGasChildMeterReadingValueAsync</td>
+      <td>同じフロア・子メーター・年月を削除して、CSVの値で登録し直す</td>
+    </tr>
+    <tr>
+      <td>電気</td>
+      <td>UpsertAddElectricChildMeterReadingValueAsync</td>
+      <td>既存のメーター値に今回の値を加算し、1行にまとめる</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>名前の読み替え</h2>
+<h3>建物名（水道・ガスのみ）</h3>
+<p>水道とガスでは、建物名を照合する前に次へ置き換えます。電気にはこの建物名の置換はありません。</p>
+<table>
+  <thead>
+    <tr><th>CSVの建物名</th><th>照合に使う建物名</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>石川町第８４店舗</td><td>石川町１丁目８４店舗</td></tr>
+    <tr><td>石川町第８４住宅</td><td>石川町１丁目８４住宅</td></tr>
+    <tr><td>中島ビル</td><td>中島店舗</td></tr>
+  </tbody>
+</table>
+
+<h3>部屋名（水道・ガス・電気に共通）</h3>
+<table>
+  <thead>
+    <tr><th>建物</th><th>CSVの部屋名</th><th>フロア名</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>パークセレス根岸</td><td>駐車場１、駐車場２、駐車場動力計、駐車場1、駐車場2</td><td>駐車場</td></tr>
+    <tr><td>光南ビル</td><td>2F、3F、4F、5F、6F</td><td>2F-A、3F-A、4F-A、5F-A、6F-A</td></tr>
+  </tbody>
+</table>
+
+<h3>部屋名（水道・ガス）</h3>
+<table>
+  <thead>
+    <tr><th>建物</th><th>CSVの部屋名</th><th>フロア名</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>岩本ビル</td><td>2F</td><td>2FA</td></tr>
+    <tr><td>岩本ビル</td><td>3F</td><td>3FA</td></tr>
+    <tr><td>岩本ビル</td><td>4F、4FA専用</td><td>4FA</td></tr>
+    <tr><td>新翁ビル</td><td>2F、3F、4F、5F、6F</td><td>2F-A、3F-A、4F-A、5F-A、6F-A</td></tr>
+    <tr><td>都南ビル</td><td>2F、3F、4F、5F</td><td>201、301、401、501</td></tr>
+    <tr><td>山下町信濃屋店舗</td><td>１F、1F</td><td>1</td></tr>
+    <tr><td>山下町信濃屋店舗</td><td>2F</td><td>2</td></tr>
+  </tbody>
+</table>
+<p>都南ビル、新翁ビル（2F〜6F）、岩本ビル（2F→2FA など）、山下町信濃屋店舗のこの置換は、電気側には入っていません。</p>
+
+<h3>部屋名（電気・電灯）</h3>
+<p>電灯CSVでは、共通の置換のあとに次を適用します。</p>
+<table>
+  <thead>
+    <tr><th>建物</th><th>CSVの部屋名</th><th>フロア名</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>岩本ビル</td><td>2FA、2FB</td><td>2FA</td></tr>
+    <tr><td>北村第２ビル</td><td>301-2</td><td>301</td></tr>
+    <tr><td>新翁ビル</td><td>1FA</td><td>1F</td></tr>
+    <tr><td>山下町信濃屋店舗</td><td>１F</td><td>1</td></tr>
+    <tr><td>山下町信濃屋店舗</td><td>２F</td><td>2</td></tr>
+  </tbody>
+</table>
+
+<h3>部屋名（電気・低電圧）</h3>
+<p>低電圧CSVでは、共通の置換のあとに次を適用します。電灯用の追加置換は使いません。</p>
+<table>
+  <thead>
+    <tr><th>建物</th><th>CSVの部屋名</th><th>フロア名</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>岩本ビル</td><td>1F　M-1</td><td>1F</td></tr>
+    <tr><td>岩本ビル</td><td>2FＡ</td><td>2FA</td></tr>
+    <tr><td>岩本ビル</td><td>3FB　片岡特許</td><td>3FB</td></tr>
+    <tr><td>岩本ビル</td><td>B1F　ML-B1</td><td>B1F</td></tr>
+    <tr><td>服部ビル</td><td>２Ｆ</td><td>2F</td></tr>
+  </tbody>
+</table>
+
+<div class="note">
+  <strong>照合で落ちるときの見方。</strong>
+  警告に「ビルが見つかりません」と出た行は、ビルコード・内部ID・建物名のどれでもマスタに一致していません。「部屋名が一致するフロアがありません」は、読み替え後の部屋名が Floors.FloorName と一致していません。「子メーター（部屋紐付け）が見つかりません」は、フロアはあるが、その種別に紐づく子メーターがありません。
+</div>
+
+</body>
+</html>
